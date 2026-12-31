@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Новогодняя викторина</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    font-family: 'Segoe UI', 'Arial', sans-serif;
+    background: radial-gradient(circle at top, #1b2a5e 0%, #0a1433 40%, #050a1f 100%);
+    color:#fff; display:flex; flex-direction:column;
+    user-select:none; overflow:hidden;
+  }
+  .snowflake {
+    position:fixed; top:-10px; color:#fff; opacity:.8;
+    pointer-events:none; animation: fall linear infinite;
+    z-index:1;
+  }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+  header {
+    text-align:center; padding:8px 0 2px;
+    font-size:clamp(18px,2.6vw,32px);
+    font-weight:900; letter-spacing:2px;
+    color:#ffe9a8;
+    text-shadow:0 0 12px #ffcf4d, 0 0 30px #ff9a00;
+    flex-shrink:0; z-index:2;
+  }
+  header span { color:#ff4d4d; }
+
+  /* Поле */
+  .board {
+    flex:1; display:grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-template-rows: auto repeat(6, 1fr);
+    gap:7px;
+    padding:8px 12px 8px;
+    min-height:0; z-index:2;
+  }
+  .cat {
+    background: linear-gradient(160deg,#8b0000,#c62828);
+    border:2px solid #ffd54f; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    text-align:center; padding:3px;
+    font-size:clamp(8px,.95vw,14px);
+    font-weight:800; text-transform:uppercase;
+    color:#fff3c4; letter-spacing:.4px;
+    text-shadow:1px 1px 3px #000;
+    box-shadow:0 0 10px rgba(255,213,79,.4);
+    line-height:1.05;
+  }
+  .cell {
+    background: linear-gradient(160deg,#0f3d3e,#1b6b6b);
+    border:2px solid #ffd54f; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(12px,1.7vw,26px);
+    font-weight:900; color:#ffe9a8;
+    text-shadow:0 0 8px #ffcf4d;
+    cursor:pointer;
+    transition: transform .12s, box-shadow .12s, background .2s;
+    box-shadow:0 0 8px rgba(255,213,79,.35);
+    position:relative;
+  }
+  .cell:hover:not(.used) {
+    transform:scale(1.06);
+    background: linear-gradient(160deg,#1f8a8a,#2fb3b3);
+    box-shadow:0 0 18px #ffd54f;
+  }
+  .cell.used {
+    background:#0a1a2a; border-color:#3a4a5a;
+    color:#3a4a5a; text-shadow:none; cursor:default; box-shadow:none;
+  }
+  .cell.used::after {
+    content:'✓'; position:absolute; font-size:.6em; color:#2ecc71;
+    top:2px; right:5px;
+  }
+  .cell.used.wrong::after {
+    content:'✗'; color:#ff4d4d;
+  }
+
+  /* Модалка */
+  .overlay {
+    position:fixed; inset:0; background:rgba(3,8,25,.85);
+    display:none; align-items:center; justify-content:center;
+    z-index:100; padding:20px; backdrop-filter: blur(4px);
+  }
+  .overlay.show { display:flex; animation: fadeIn .25s; }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  .card {
+    background: linear-gradient(160deg,#8b0000,#5c0000);
+    border:4px solid #ffd54f; border-radius:20px;
+    box-shadow:0 0 40px #ffcf4d, 0 0 80px rgba(255,154,0,.5);
+    max-width:900px; width:100%; padding:24px 30px 20px;
+    text-align:center; animation: pop .3s ease; position:relative;
+  }
+  @keyframes pop { from{transform:scale(.85);opacity:0} to{transform:scale(1);opacity:1} }
+  .card .cat-title {
+    font-size:15px; text-transform:uppercase; letter-spacing:2px;
+    color:#ffd54f; margin-bottom:4px; font-weight:800;
+  }
+  .card .points {
+    font-size:19px; color:#ffe9a8; font-weight:900; margin-bottom:12px;
+    text-shadow:0 0 10px #ffcf4d;
+  }
+  .card .question {
+    font-size:clamp(17px,2.4vw,32px); font-weight:800; line-height:1.3;
+    color:#fff; margin-bottom:14px; text-shadow:1px 1px 4px #000;
+  }
+  .card .answer {
+    display:none; font-size:clamp(14px,1.8vw,24px);
+    font-weight:800; color:#b9f6ca;
+    background:rgba(0,0,0,.35); border-radius:12px; padding:9px 13px;
+    margin-bottom:14px; border:2px dashed #2ecc71;
+  }
+  .card .answer.show { display:block; animation: fadeIn .3s; }
+
+  .who {
+    margin-bottom:14px; font-size:15px; color:#ffd54f; font-weight:800;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    flex-wrap:wrap;
+  }
+  .who select {
+    padding:7px 12px; border-radius:10px; border:2px solid #ffd54f;
+    background:#5c0000; color:#ffe9a8; font-weight:800; font-size:15px;
+    cursor:pointer;
+  }
+
+  .btns { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .btn {
+    border:none; border-radius:12px; cursor:pointer;
+    padding:11px 20px; font-size:14px; font-weight:800;
+    text-transform:uppercase; letter-spacing:.5px;
+    transition: transform .1s, filter .15s;
+  }
+  .btn:active { transform:scale(.95); }
+  .btn.answer-btn { background:#2ecc71; color:#062b13; box-shadow:0 0 15px rgba(46,204,113,.6); }
+  .btn.answer-btn:hover { filter:brightness(1.12); }
+  .btn.correct-btn { background:#2ecc71; color:#062b13; box-shadow:0 0 15px rgba(46,204,113,.6); }
+  .btn.correct-btn:hover { filter:brightness(1.12); }
+  .btn.wrong-btn { background:#e53935; color:#fff; box-shadow:0 0 15px rgba(229,57,53,.6); }
+  .btn.wrong-btn:hover { filter:brightness(1.15); }
+  .btn.close-btn { background:#ffd54f; color:#5c0000; box-shadow:0 0 15px rgba(255,213,79,.6); }
+  .btn.close-btn:hover { filter:brightness(1.1); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; filter:none; }
+
+  /* ===== ПАНЕЛЬ ИГРОКОВ ===== */
+  .players-panel {
+    flex-shrink:0;
+    background: rgba(3,10,30,.8);
+    border-top:2px solid #ffd54f;
+    box-shadow:0 -4px 24px rgba(255,213,79,.25);
+    padding:8px 12px;
+    z-index:30;
+    display:flex; flex-direction:column; gap:6px;
+    max-height:26vh;
+  }
+  .players-head {
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    font-size:13px; font-weight:800; color:#ffd54f;
+    text-transform:uppercase; letter-spacing:1px;
+  }
+  .players-head input {
+    padding:6px 10px; border-radius:9px;
+    border:2px solid #ffd54f; background:#0a1433;
+    color:#fff; font-size:14px; font-weight:700;
+    outline:none; width:170px;
+  }
+  .players-head input::placeholder { color:#6a7a9a; }
+  .players-head input:focus { box-shadow:0 0 10px #ffd54f; }
+  .add-btn {
+    background:#2ecc71; color:#062b13; border:none;
+    border-radius:9px; padding:6px 14px; font-weight:900;
+    font-size:13px; cursor:pointer; text-transform:uppercase;
+  }
+  .add-btn:hover { filter:brightness(1.12); }
+  .players-list {
+    display:flex; gap:8px; flex-wrap:wrap;
+    overflow-y:auto; padding-bottom:2px;
+  }
+  .players-list::-webkit-scrollbar { height:6px; }
+  .players-list::-webkit-scrollbar-thumb { background:#ffd54f; border-radius:3px; }
+  .player {
+    display:flex; align-items:center; gap:8px;
+    background: linear-gradient(160deg,#0f3d3e,#1b6b6b);
+    border:2px solid #ffd54f; border-radius:12px;
+    padding:5px 8px 5px 12px;
+    font-size:14px; font-weight:800; color:#ffe9a8;
+    cursor:pointer; transition: .15s; white-space:nowrap;
+    box-shadow:0 0 8px rgba(255,213,79,.25);
+  }
+  .player:hover { transform:translateY(-2px); }
+  .player.active {
+    background: linear-gradient(160deg,#c62828,#ff6f00);
+    border-color:#fff3c4; color:#fff;
+    box-shadow:0 0 18px #ffcf4d;
+  }
+  .player .p-name { max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  .player .p-score {
+    background:rgba(0,0,0,.4); border-radius:8px;
+    padding:2px 8px; font-size:13px; color:#b9f6ca; min-width:34px; text-align:center;
+  }
+  .player .p-score.negative { color:#ff8a8a; }
+  .player .p-del {
+    background:transparent; border:none; color:#ff8a8a;
+    font-size:16px; font-weight:900; cursor:pointer; line-height:1;
+    padding:2px 4px; border-radius:6px;
+  }
+  .player .p-del:hover { background:rgba(255,0,0,.25); color:#fff; }
+
+  @media (max-width:700px){
+    .board { gap:4px; padding:5px; }
+    .cat { font-size:7px; }
+    .card { padding:16px 14px; }
+    .players-head input { width:120px; }
+  }
+</style>
+</head>
+<body>
+
+<header>🎄 НОВОГОДНЯЯ <span>ВИКТОРИНА</span> 🎅</header>
+
+<div class="board" id="board"></div>
+
+<!-- Модалка вопроса -->
+<div class="overlay" id="overlay">
+  <div class="card">
+    <div class="cat-title" id="mCat"></div>
+    <div class="points" id="mPoints"></div>
+    <div class="question" id="mQuestion"></div>
+    <div class="answer" id="mAnswer"></div>
+    <div class="who">
+      Кто отвечает:
+      <select id="whoSelect"></select>
+    </div>
+    <div class="btns">
+      <button class="btn answer-btn" id="showAnswer">Показать ответ</button>
+      <button class="btn correct-btn" id="correctBtn" style="display:none;">✓ Правильно</button>
+      <button class="btn wrong-btn" id="wrongBtn" style="display:none;">✗ Неправильно</button>
+      <button class="btn close-btn" id="closeCard">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- Панель игроков -->
+<div class="players-panel">
+  <div class="players-head">
+    👥 Игроки
+    <input id="playerName" type="text" placeholder="Имя игрока" maxlength="20">
+    <button class="add-btn" id="addPlayer">+ Добавить</button>
+  </div>
+  <div class="players-list" id="playersList"></div>
+</div>
+
+<script>
+/* ====== ДАННЫЕ ====== */
+const categories = [
+  {
+    name: "Новый год",
+    questions: {
+      100: { q: "Какого числа в России традиционно отмечают Новый год?", a: "1 января" },
+      200: { q: "Кто главный герой новогоднего праздника с длинной белой бородой?", a: "Дед Мороз" },
+      300: { q: "Как называется главная новогодняя ёлка страны?", a: "Кремлёвская ёлка" },
+      400: { q: "Сколько раз бьют часы в новогоднюю ночь?", a: "12 раз" },
+      500: { q: "Как зовут внучку Деда Мороза?", a: "Снегурочка" },
+      600: { q: "Какой город считается родиной Деда Мороза в России?", a: "Великий Устюг" }
+    }
+  },
+  {
+    name: "Зимние сказки",
+    questions: {
+      100: { q: "Как звали девочку, которая попала в Зазеркалье сквозь зеркало?", a: "Алиса" },
+      200: { q: "Из чего была сделана Снежная королева?", a: "Изо льда и снега" },
+      300: { q: "Как звали мальчика, которого поцеловала Снежная королева?", a: "Кай" },
+      400: { q: "Кто написал сказку «Щелкунчик и Мышиный король»?", a: "Эрнст Теодор Амадей Гофман" },
+      500: { q: "Сколько месяцев встретила падчерица в сказке «Двенадцать месяцев»?", a: "Двенадцать — все сразу" },
+      600: { q: "Кто спас Герду и Кая в сказке Андерсена?", a: "Сама Герда (её любовь растопила лёд)" }
+    }
+  },
+  {
+    name: "Снег и лёд",
+    questions: {
+      100: { q: "Что падает с неба зимой?", a: "Снег" },
+      200: { q: "Как называется зимний вид спорта на льду с шайбой?", a: "Хоккей" },
+      300: { q: "Как называется фигура из снега с морковкой вместо носа?", a: "Снеговик" },
+      400: { q: "Что блестит на солнце зимой и лежит на ветках?", a: "Иней" },
+      500: { q: "Как называется самая длинная ночь в году?", a: "Зимнее солнцестояние (21–22 декабря)" },
+      600: { q: "Как называется узор изо льда на окне?", a: "Морозный узор (иней)" }
+    }
+  },
+  {
+    name: "Символы",
+    questions: {
+      100: { q: "Какое дерево украшают на Новый год?", a: "Ёлка" },
+      200: { q: "Какого цвета шуба Деда Мороза?", a: "Красного" },
+      300: { q: "Что принято дарить на Новый год?", a: "Подарки" },
+      400: { q: "Как называется украшение на ёлке в виде шара?", a: "Ёлочный шар" },
+      500: { q: "Какой фрукт часто украшает новогодний стол?", a: "Мандарин" },
+      600: { q: "Как называется праздничный салют в новогоднюю ночь?", a: "Фейерверк" }
+    }
+  },
+  {
+    name: "Кино и мультики",
+    questions: {
+      100: { q: "В каком фильме герой летит в Ленинград в новогоднюю ночь?", a: "«Ирония судьбы, или С лёгким паром!»" },
+      200: { q: "Как зовут кота из «Простоквашино»?", a: "Матроскин" },
+      300: { q: "Какой мультфильм про снеговика-почтовика?", a: "«Снеговик-почтовик»" },
+      400: { q: "Как зовут главного героя мультфильма «Трое из Простоквашино»?", a: "Дядя Фёдор" },
+      500: { q: "В каком мультфильме Волк и Заяц встречают Новый год?", a: "«Ну, погоди!» (новогодний выпуск)" },
+      600: { q: "Какой советский мультфильм про девочку и Снежную королеву?", a: "«Снежная королева» (1957)" }
+    }
+  },
+  {
+    name: "Загадки",
+    questions: {
+      100: { q: "Белая, пушистая, в воздухе кружится. Что это?", a: "Снежинка" },
+      200: { q: "Скатерть бела весь свет одела. Что это?", a: "Снег" },
+      300: { q: "Зимой лежит, весной бежит. Что это?", a: "Снег / лёд" },
+      400: { q: "Кто в шубе, но не мёрзнет?", a: "Дед Мороз" },
+      500: { q: "Всё лето стояли, зимы ожидали. Дождались поры — помчались с горы. Что это?", a: "Санки" },
+      600: { q: "Двенадцать братьев друг за другом бродят, друг друга не обходят. Кто это?", a: "Месяцы" }
+    }
+  },
+  {
+    name: "Новогодние песни",
+    questions: {
+      100: { q: "«Новогодняя» — «И вот она нарядная на праздник к нам пришла…» Кто поёт эту песню?", a: "Дискотека Авария" },
+      200: { q: "«С Новым годом, с новым счастьем!» — какая группа исполняет этот новогодний хит?", a: "Иванушки International" },
+      300: { q: "Кто поёт «Зима» — «Потолок ледяной, дверь скрипучая…»?", a: "Эдуард Хиль" },
+      400: { q: "«Новый год в постели» — какой исполнитель поёт эту шуточную песню?", a: "Верка Сердючка" },
+      500: { q: "Кто исполняет «Новый год» — «А снег идёт, а снег идёт…» из современного новогоднего хита?", a: "Григорий Лепс (и др. версии)" },
+      600: { q: "«Потому что Новый год — это праздник…» — какая группа поёт «Новогоднюю» с этими словами?", a: "Дискотека Авария" }
+    }
+  }
+];
+
+const points = [100,200,300,400,500,600];
+
+/* ====== ИГРОКИ ====== */
+let players = [];
+let activePlayerId = null;
+let nextId = 1;
+
+/* ====== DOM ====== */
+const board = document.getElementById('board');
+const overlay = document.getElementById('overlay');
+const mCat = document.getElementById('mCat');
+const mPoints = document.getElementById('mPoints');
+const mQuestion = document.getElementById('mQuestion');
+const mAnswer = document.getElementById('mAnswer');
+const showAnswerBtn = document.getElementById('showAnswer');
+const correctBtn = document.getElementById('correctBtn');
+const wrongBtn = document.getElementById('wrongBtn');
+const closeCardBtn = document.getElementById('closeCard');
+const whoSelect = document.getElementById('whoSelect');
+const playersList = document.getElementById('playersList');
+const playerNameInput = document.getElementById('playerName');
+const addPlayerBtn = document.getElementById('addPlayer');
+
+let currentCell = null;
+
+/* ====== ПОСТРОЕНИЕ ПОЛЯ ====== */
+categories.forEach((cat, ci) => {
+  const catEl = document.createElement('div');
+  catEl.className = 'cat';
+  catEl.textContent = cat.name;
+  board.appendChild(catEl);
+
+  points.forEach(p => {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.textContent = p;
+    cell.dataset.cat = ci;
+    cell.dataset.points = p;
+    cell.addEventListener('click', () => openQuestion(cell, cat, p));
+    board.appendChild(cell);
+  });
+});
+
+/* ====== ИГРОКИ ====== */
+function addPlayer(name) {
+  name = name.trim();
+  if (!name) return;
+  if (players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+    alert('Игрок с таким именем уже есть');
+    return;
+  }
+  const player = { id: nextId++, name, score: 0 };
+  players.push(player);
+  if (activePlayerId === null) activePlayerId = player.id;
+  renderPlayers();
+  renderWhoSelect();
+}
+
+addPlayerBtn.addEventListener('click', () => {
+  addPlayer(playerNameInput.value);
+  playerNameInput.value = '';
+  playerNameInput.focus();
+});
+playerNameInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addPlayerBtn.click();
+});
+
+function removePlayer(id) {
+  players = players.filter(p => p.id !== id);
+  if (activePlayerId === id) {
+    activePlayerId = players.length ? players[0].id : null;
+  }
+  renderPlayers();
+  renderWhoSelect();
+}
+
+function setActive(id) {
+  activePlayerId = id;
+  renderPlayers();
+  renderWhoSelect();
+}
+
+function addScore(playerId, amount) {
+  const p = players.find(x => x.id === playerId);
+  if (p) {
+    p.score += amount;
+    renderPlayers();
+  }
+}
+
+function renderPlayers() {
+  playersList.innerHTML = '';
+  if (players.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:#6a7a9a;font-size:13px;font-weight:700;padding:4px 6px;';
+    empty.textContent = 'Пока нет игроков — добавьте первого 👆';
+    playersList.appendChild(empty);
+    return;
+  }
+  players.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'player' + (p.id === activePlayerId ? ' active' : '');
+    el.title = 'Клик — выбрать активного игрока';
+
+    const name = document.createElement('span');
+    name.className = 'p-name';
+    name.textContent = p.name;
+
+    const score = document.createElement('span');
+    score.className = 'p-score' + (p.score < 0 ? ' negative' : '');
+    score.textContent = p.score;
+
+    const del = document.createElement('button');
+    del.className = 'p-del';
+    del.textContent = '✕';
+    del.title = 'Удалить игрока';
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removePlayer(p.id);
+    });
+
+    el.appendChild(name);
+    el.appendChild(score);
+    el.appendChild(del);
+    el.addEventListener('click', () => setActive(p.id));
+    playersList.appendChild(el);
+  });
+}
+
+function renderWhoSelect() {
+  whoSelect.innerHTML = '';
+  if (players.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '— добавьте игрока внизу —';
+    whoSelect.appendChild(opt);
+    whoSelect.disabled = true;
+    return;
+  }
+  whoSelect.disabled = false;
+  players.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name + ' (' + p.score + ')';
+    if (p.id === activePlayerId) opt.selected = true;
+    whoSelect.appendChild(opt);
+  });
+}
+whoSelect.addEventListener('change', () => {
+  activePlayerId = parseInt(whoSelect.value, 10);
+  renderPlayers();
+});
+
+/* ====== ОТКРЫТИЕ ВОПРОСА ====== */
+function openQuestion(cell, cat, p) {
+  if (cell.classList.contains('used')) return;
+  currentCell = cell;
+  const data = cat.questions[p];
+  mCat.textContent = cat.name;
+  mPoints.textContent = p + ' баллов';
+  mQuestion.textContent = data.q;
+  mAnswer.textContent = data.a;
+  mAnswer.classList.remove('show');
+  showAnswerBtn.style.display = 'inline-block';
+  correctBtn.style.display = 'none';
+  wrongBtn.style.display = 'none';
+  correctBtn.disabled = false;
+  wrongBtn.disabled = false;
+  renderWhoSelect();
+  overlay.classList.add('show');
+}
+
+/* ====== ПОКАЗАТЬ ОТВЕТ ====== */
+showAnswerBtn.addEventListener('click', () => {
+  mAnswer.classList.add('show');
+  showAnswerBtn.style.display = 'none';
+  correctBtn.style.display = 'inline-block';
+  wrongBtn.style.display = 'inline-block';
+});
+
+/* ====== НАЧИСЛИТЬ / ВЫЧЕСТЬ ====== */
+function finishQuestion(isCorrect) {
+  if (!currentCell || currentCell.classList.contains('used')) return;
+  const p = parseInt(currentCell.dataset.points);
+
+  if (activePlayerId !== null) {
+    addScore(activePlayerId, isCorrect ? p : -p);
+  } else {
+    alert('Добавьте игрока внизу, чтобы начислить или вычесть баллы.');
+    return;
+  }
+
+  currentCell.classList.add('used');
+  if (!isCorrect) currentCell.classList.add('wrong');
+
+  overlay.classList.remove('show');
+  currentCell = null;
+}
+
+correctBtn.addEventListener('click', () => finishQuestion(true));
+wrongBtn.addEventListener('click', () => finishQuestion(false));
+
+/* ====== ЗАКРЫТЬ БЕЗ НАЧИСЛЕНИЯ ====== */
+closeCardBtn.addEventListener('click', () => {
+  overlay.classList.remove('show');
+  currentCell = null;
+});
+
+overlay.addEventListener('click', (e) => {
+  if (e.target === overlay) {
+    overlay.classList.remove('show');
+    currentCell = null;
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && overlay.classList.contains('show')) {
+    overlay.classList.remove('show');
+    currentCell = null;
+  }
+});
+
+/* ====== СНЕЖИНКИ ====== */
+function createSnow() {
+  const sf = document.createElement('div');
+  sf.className = 'snowflake';
+  sf.textContent = ['❄','❅','❆','•'][Math.floor(Math.random()*4)];
+  sf.style.left = Math.random()*100 + 'vw';
+  sf.style.fontSize = (10 + Math.random()*20) + 'px';
+  sf.style.animationDuration = (6 + Math.random()*10) + 's';
+  sf.style.opacity = 0.4 + Math.random()*0.6;
+  document.body.appendChild(sf);
+  setTimeout(() => sf.remove(), 17000);
+}
+setInterval(createSnow, 250);
+for (let i=0;i<30;i++) setTimeout(createSnow, i*100);
+
+/* Старт */
+renderPlayers();
+renderWhoSelect();
+</script>
+</body>
+</html>
